@@ -162,9 +162,16 @@
         <h2>🎯 시험 설정</h2>
         <h3 id="test-set-title" style="color: var(--primary);"></h3>
         
-        <label>❓ 무엇을 보고 문제를 풀까요?</label>
-        <select id="question-variable-select"></select>
-
+        <label style="display:block; font-weight:bold; margin-top:10px;">❓ 무엇을 보고 문제를 풀까요? (질문 항목)</label>
+        <select id="question-variable-select" onchange="renderExclusionCheckboxes()"></select>
+        
+        <label style="display:block; font-weight:bold; margin-top:20px;">✅ 무엇을 적어 정답을 맞출까요? (답변 항목 선택)</label>
+        <div id="answer-variable-checkboxes" style="padding: 10px; border: 1px solid var(--border); border-radius: 4px;">
+            </div>
+        <div id="exclusion-error" style="color:red; font-size:0.9rem; margin-top:5px; display:none;">
+            ⚠️ 질문 항목 외에 최소 1개 이상의 답변 항목을 선택해야 시험을 시작할 수 있습니다.
+        </div>
+        
         <br><br>
         <button class="btn-primary" onclick="startTest()">시험 시작</button>
         <button class="btn-secondary" onclick="showPage('page-dashboard')">돌아가기</button>
@@ -204,6 +211,7 @@
     let tempWords = [];  
     let currentTestSet = null;
     let testQuestionKey = ""; 
+    let testAnswerKeys = []; // 새롭게 추가된: 선택된 답변 항목 키
     let currentQuestionIndex = 0;
     let correctCount = 0;
 
@@ -430,11 +438,56 @@
             select.appendChild(option);
         });
 
+        // 체크박스 초기 렌더링
+        renderExclusionCheckboxes(); 
+
         showPage('page-test-setup');
+    }
+
+    // 질문 항목에 따라 답변 항목 체크박스를 렌더링하는 함수 (신규)
+    function renderExclusionCheckboxes() {
+        const questionKey = document.getElementById('question-variable-select').value;
+        const checkboxArea = document.getElementById('answer-variable-checkboxes');
+        checkboxArea.innerHTML = '';
+        
+        let answerCandidates = currentTestSet.schema.filter(key => key !== questionKey);
+        
+        if (answerCandidates.length === 0) {
+             checkboxArea.innerHTML = '<p style="margin: 0; color: #6c757d;">선택 가능한 답변 항목이 없습니다. (최소 2개 이상의 변수를 가진 단어장을 사용하세요.)</p>';
+        } else {
+             answerCandidates.forEach(key => {
+                const div = document.createElement('div');
+                div.style.marginBottom = '8px';
+                div.innerHTML = `
+                    <label style="display:block;">
+                        <input type="checkbox" class="answer-key-checkbox" value="${key}" checked>
+                        ${key}
+                    </label>
+                `;
+                checkboxArea.appendChild(div);
+            });
+        }
+        
+        // 오류 메시지 숨기기
+        document.getElementById('exclusion-error').style.display = 'none';
     }
 
     function startTest() {
         testQuestionKey = document.getElementById('question-variable-select').value;
+        
+        // 1. 선택된 답변 항목 키를 가져옵니다.
+        const checkedCheckboxes = document.querySelectorAll('.answer-key-checkbox:checked');
+        testAnswerKeys = Array.from(checkedCheckboxes).map(cb => cb.value);
+
+        // 2. 유효성 검사: 최소 1개 이상의 답변 항목이 선택되어야 합니다.
+        if (testAnswerKeys.length === 0) {
+            document.getElementById('exclusion-error').innerText = '⚠️ 질문 항목 외에 최소 1개 이상의 답변 항목을 선택해야 시험을 시작할 수 있습니다.';
+            document.getElementById('exclusion-error').style.display = 'block';
+            return;
+        }
+        
+        document.getElementById('exclusion-error').style.display = 'none'; // 유효성 검사 통과 시 오류 숨김
+
         currentTestSet.shuffledWords = [...currentTestSet.words].sort(() => Math.random() - 0.5);
         
         currentQuestionIndex = 0;
@@ -455,19 +508,18 @@
         const answerArea = document.getElementById('answer-inputs');
         answerArea.innerHTML = '';
         
-        currentTestSet.schema.forEach(key => {
-            if (key !== testQuestionKey) {
-                const wrapper = document.createElement('div');
-                wrapper.style.marginBottom = "15px";
-                wrapper.innerHTML = `
-                    <label style="display:block; margin-bottom:5px; font-weight:bold;">${key}</label>
-                    <input type="text" class="test-answer-input" data-key="${key}" placeholder="답 입력" autocomplete="off">
-                    <div class="correct-answer-display" style="display:none; margin-top:5px; padding:8px; background:#e8f0fe; border-radius:4px; color:#1a73e8;">
-                        정답: <strong>${wordData[key]}</strong>
-                    </div>
-                `;
-                answerArea.appendChild(wrapper);
-            }
+        // 선택된 답변 항목(testAnswerKeys)에 대해서만 입력 칸을 생성합니다.
+        testAnswerKeys.forEach(key => {
+            const wrapper = document.createElement('div');
+            wrapper.style.marginBottom = "15px";
+            wrapper.innerHTML = `
+                <label style="display:block; margin-bottom:5px; font-weight:bold;">${key}</label>
+                <input type="text" class="test-answer-input" data-key="${key}" placeholder="답 입력" autocomplete="off">
+                <div class="correct-answer-display" style="display:none; margin-top:5px; padding:8px; background:#e8f0fe; border-radius:4px; color:#1a73e8;">
+                    정답: <strong>${wordData[key]}</strong>
+                </div>
+            `;
+            answerArea.appendChild(wrapper);
         });
 
         document.getElementById('feedback-msg').style.display = 'none';
@@ -483,7 +535,8 @@
 
     function checkAnswer() {
         const currentWord = currentTestSet.shuffledWords[currentQuestionIndex];
-        const inputs = document.querySelectorAll('.test-answer-input');
+        // 렌더링된 입력 칸만 확인합니다.
+        const inputs = document.querySelectorAll('.test-answer-input'); 
         let allCorrect = true;
 
         inputs.forEach(input => {
@@ -533,16 +586,14 @@
     }
 
 
-    // --- 초기 로딩 및 Default.txt 처리 (신규 통합) ---
+    // --- 초기 로딩 및 Default.txt 처리 ---
 
     async function loadDefaultData() {
         console.log("localStorage가 비어있습니다. Default.txt에서 데이터를 불러옵니다.");
         try {
-            // 'Default.txt' 파일을 비동기로 불러옵니다. (동일 폴더 경로 가정)
             const response = await fetch('Default.txt');
             
             if (!response.ok) {
-                // 파일을 찾지 못했거나 접근 오류 시 (로컬 서버 미사용 시 흔함)
                 throw new Error(`파일 불러오기 실패: HTTP 상태 ${response.status} - Default.txt를 찾거나 접근할 수 없습니다.`);
             }
 
@@ -559,12 +610,14 @@
 
         } catch (error) {
             console.error("기본 파일(Default.txt) 로드 및 파싱 중 오류 발생:", error);
-            alert("Default.txt 파일을 로드하는 데 문제가 발생했습니다. 로컬 서버 환경에서 실행하거나 파일 형식을 확인해주세요.");
+            // 로컬 서버에서 실행하지 않을 경우 경고 메시지
+            if (error.message.includes('fetch') || error.message.includes('file')) {
+                console.warn("Default.txt 로드는 로컬 서버 환경(예: Live Server)에서만 정상 작동할 수 있습니다.");
+            }
         }
     }
 
     async function checkInitialLoad() {
-        // wordSets이 비어 있고, localStorage에 데이터가 없으면 기본 데이터를 로드합니다.
         if (wordSets.length === 0) {
             const storedData = localStorage.getItem('myWordSets');
             if (!storedData || JSON.parse(storedData).length === 0) {
@@ -572,7 +625,6 @@
             }
         }
         
-        // 기본 로드 후 Dashboard 렌더링
         renderDashboard();
     }
 

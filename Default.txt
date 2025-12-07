@@ -1,6 +1,6 @@
 [
   {
-    "title": "📚 기본 설정 영단어 (미리보기)",
+    "title": "📚 나의 영단어 ( 예시 세트 )",
     "schema": ["영단어", "한글 뜻", "예문"],
     "words": [
       {"영단어": "Curiosity", "한글 뜻": "호기심", "예문": "Curiosity killed the cat."},
