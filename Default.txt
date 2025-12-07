@@ -1,0 +1,12 @@
+[
+  {
+    "title": "📚 기본 설정 영단어 (미리보기)",
+    "schema": ["영단어", "한글 뜻", "예문"],
+    "words": [
+      {"영단어": "Curiosity", "한글 뜻": "호기심", "예문": "Curiosity killed the cat."},
+      {"영단어": "Innovation", "한글 뜻": "혁신", "예문": "Technology drives innovation."},
+      {"영단어": "Persistence", "한글 뜻": "끈기", "예문": "Success requires persistence."}
+    ],
+    "createdAt": "2025-12-07"
+  }
+]

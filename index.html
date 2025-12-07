@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>커스텀 단어 암기 마스터 (최종)</title>
+    <style>
+        :root {
+            --primary: #4A90E2;
+            --bg: #f4f6f9;
+            --white: #ffffff;
+            --border: #ddd;
+        }
+        body {
+            font-family: 'Segoe UI', AppleSDGothicNeo, sans-serif;
+            background-color: var(--bg);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+        }
+        .container {
+            width: 100%;
+            max-width: 800px;
+            background: var(--white);
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+        h1, h2 { text-align: center; color: #333; }
+        
+        /* 화면 전환용 클래스 */
+        .page { display: none; }
+        .active { display: block; animation: fadeIn 0.3s; }
+
+        /* 공통 버튼 스타일 */
+        button {
+            padding: 10px 16px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.95rem;
+            transition: 0.2s;
+            margin: 5px;
+            font-weight: 500;
+        }
+        .btn-primary { background-color: var(--primary); color: white; }
+        .btn-secondary { background-color: #6c757d; color: white; }
+        .btn-danger { background-color: #e74c3c; color: white; }
+        .btn-success { background-color: #27ae60; color: white; }
+        .btn-info { background-color: #17a2b8; color: white; }
+        .btn-warning { background-color: #ffc107; color: #333; }
+        button:hover { opacity: 0.9; transform: translateY(-1px); }
+
+        /* 입력 필드 스타일 */
+        input[type="text"], select {
+            width: 100%;
+            padding: 12px;
+            margin: 5px 0 15px 0;
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+
+        /* 테이블 스타일 */
+        table { width: 100%; border-collapse: collapse; margin-bottom: 20px; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 8px; text-align: left; }
+        th { background-color: #f8f9fa; }
+
+        /* 대시보드 카드 스타일 */
+        .set-card {
+            border: 1px solid var(--border);
+            padding: 20px;
+            margin-bottom: 15px;
+            border-radius: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #fff;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        }
+        .card-info h3 { margin: 0 0 5px 0; font-size: 1.1rem; }
+        .card-meta { font-size: 0.85rem; color: #666; }
+
+        /* 시험 화면 스타일 */
+        .question-box {
+            background: #eef2f7;
+            padding: 30px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            text-align: center;
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: #2c3e50;
+        }
+        .answer-feedback {
+            margin-top: 15px;
+            padding: 15px;
+            border-radius: 4px;
+            display: none;
+            text-align: center;
+            font-weight: bold;
+        }
+        .correct { background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .wrong { background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="page-dashboard" class="page active">
+        <h1>📑 단어 암기 대시보드</h1>
+        
+        <div style="background: #f8f9fa; padding: 15px; border-radius: 8px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center;">
+            <div>
+                <span style="font-weight: bold; margin-right: 10px;">데이터 관리</span>
+                <button class="btn-info" onclick="exportData()">📤 내보내기 (저장)</button>
+                <button class="btn-warning" onclick="triggerImport()">📥 불러오기 (파일)</button>
+                <input type="file" id="import-file" style="display: none;" accept=".json" onchange="importData(this)">
+            </div>
+            <button class="btn-primary" onclick="showPage('page-create-config')">+ 새 단어장 만들기</button>
+        </div>
+
+        <div id="set-list">
+            </div>
+    </div>
+
+    <div id="page-create-config" class="page">
+        <h2>🛠️ 1단계: 변수 설정</h2>
+        <p>암기할 항목들을 콤마(,)로 구분해서 입력하세요.</p>
+        <p style="color: gray; font-size: 0.9rem;">예시: 단어, 뜻, 예문, 동의어</p>
+        <input type="text" id="schema-input" placeholder="항목 입력 (예: 영단어, 뜻)">
+        <br>
+        <button class="btn-primary" onclick="startWordEntry()">다음 (입력하기)</button>
+        <button class="btn-secondary" onclick="showPage('page-dashboard')">취소</button>
+    </div>
+
+    <div id="page-create-input" class="page">
+        <h2>✍️ 2단계: 데이터 입력</h2>
+        <div id="input-area"></div>
+
+        <div style="margin-top: 20px;">
+            <button class="btn-success" onclick="addCurrentWord()">추가하고 계속 입력 (+)</button>
+            <button class="btn-primary" onclick="finishSetCreation()">완성 (저장하기)</button>
+        </div>
+
+        <h3>입력된 목록 (<span id="current-count">0</span>개)</h3>
+        <div style="max-height: 200px; overflow-y: auto;">
+            <table id="preview-table">
+                <thead><tr id="preview-head"></tr></thead>
+                <tbody id="preview-body"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="page-test-setup" class="page">
+        <h2>🎯 시험 설정</h2>
+        <h3 id="test-set-title" style="color: var(--primary);"></h3>
+        
+        <label>❓ 무엇을 보고 문제를 풀까요?</label>
+        <select id="question-variable-select"></select>
+
+        <br><br>
+        <button class="btn-primary" onclick="startTest()">시험 시작</button>
+        <button class="btn-secondary" onclick="showPage('page-dashboard')">돌아가기</button>
+    </div>
+
+    <div id="page-test-run" class="page">
+        <h2>📝 Test Mode</h2>
+        <div style="display: flex; justify-content: space-between; margin-bottom: 10px; font-weight: bold;">
+            <span>진행: <span id="test-progress" style="color: var(--primary);">1</span> / <span id="test-total">10</span></span>
+            <span id="score-display">정답: 0</span>
+        </div>
+
+        <div class="question-box">
+            <div style="font-size: 0.9rem; color: #666; margin-bottom: 5px;" id="question-label">질문</div>
+            <div id="question-content" style="font-size: 1.8rem;">Question</div>
+        </div>
+
+        <div id="answer-inputs">
+            </div>
+
+        <div id="feedback-msg" class="answer-feedback"></div>
+
+        <div style="text-align: center; margin-top: 20px;">
+            <button id="btn-check" class="btn-primary" onclick="checkAnswer()">정답 확인</button>
+            <button id="btn-next-q" class="btn-success" onclick="nextQuestion()" style="display:none;">다음 문제 ➡️</button>
+            <button id="btn-finish-test" class="btn-secondary" onclick="showPage('page-dashboard')" style="display:none;">시험 종료 🏁</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- 데이터 관리 (Local Storage) ---
+    let wordSets = JSON.parse(localStorage.getItem('myWordSets')) || [];
+    
+    // 임시 저장 변수들
+    let tempSchema = []; 
+    let tempWords = [];  
+    let currentTestSet = null;
+    let testQuestionKey = ""; 
+    let currentQuestionIndex = 0;
+    let correctCount = 0;
+
+    // --- 페이지 네비게이션 ---
+    function showPage(pageId) {
+        document.querySelectorAll('.page').forEach(page => page.classList.remove('active'));
+        document.getElementById(pageId).classList.add('active');
+        if(pageId === 'page-dashboard') renderDashboard();
+    }
+
+    // --- 0. 데이터 가져오기/내보내기 기능 ---
+    
+    // 내보내기 (Export)
+    function exportData() {
+        if (wordSets.length === 0) {
+            alert('내보낼 데이터가 없습니다.');
+            return;
+        }
+        const dataStr = JSON.stringify(wordSets, null, 2);
+        const blob = new Blob([dataStr], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        
+        const a = document.createElement('a');
+        a.href = url;
+        const date = new Date().toISOString().slice(0,10);
+        a.download = `dan-a-word-backup-${date}.json`; 
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+    }
+
+    // 불러오기 (Import) - 파일 선택창 열기
+    function triggerImport() {
+        document.getElementById('import-file').click();
+    }
+
+    // 파일 읽기 및 병합
+    function importData(input) {
+        const file = input.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            try {
+                const importedData = JSON.parse(e.target.result);
+                
+                if (!Array.isArray(importedData)) {
+                    throw new Error("올바르지 않은 데이터 형식입니다.");
+                }
+
+                const confirmMsg = `${importedData.length}개의 단어 세트를 불러왔습니다.\n기존 목록에 추가하시겠습니까?`;
+                if(confirm(confirmMsg)) {
+                    wordSets = wordSets.concat(importedData);
+                    saveData();
+                    renderDashboard();
+                    alert('성공적으로 불러왔습니다!');
+                }
+            } catch (err) {
+                alert('파일을 읽는 중 오류가 발생했습니다. 올바른 JSON 파일인지 확인해주세요.\n' + err.message);
+            }
+            input.value = '';
+        };
+        reader.readAsText(file);
+    }
+
+    // --- 1. 대시보드 로직 ---
+    function renderDashboard() {
+        const list = document.getElementById('set-list');
+        list.innerHTML = '';
+        if (wordSets.length === 0) {
+            list.innerHTML = '<div style="text-align:center; padding: 40px; color:gray;">아직 생성된 단어장이 없습니다.<br>새 단어장을 만들거나 데이터를 불러오세요. (Default.txt 파일이 있다면 로컬 서버 환경에서 실행해보세요.)</div>';
+            return;
+        }
+
+        wordSets.forEach((set, index) => {
+            const div = document.createElement('div');
+            div.className = 'set-card';
+            div.innerHTML = `
+                <div class="card-info">
+                    <h3>${set.title}</h3>
+                    <div class="card-meta">
+                        총 ${set.words.length} 단어 <br>
+                        변수: [${set.schema.join(', ')}]
+                    </div>
+                </div>
+                <div style="display:flex; flex-direction:column; gap:5px;">
+                    <button class="btn-success" onclick="setupTest(${index})">시험보기</button>
+                    <button class="btn-danger" style="font-size:0.8rem;" onclick="deleteSet(${index})">삭제</button>
+                </div>
+            `;
+            list.appendChild(div);
+        });
+    }
+
+    function deleteSet(index) {
+        if(confirm('이 단어장을 정말 삭제하시겠습니까? (복구할 수 없습니다)')) {
+            wordSets.splice(index, 1);
+            saveData();
+            renderDashboard();
+        }
+    }
+
+    // --- 2. 만들기 (설정) 로직 ---
+    function startWordEntry() {
+        const input = document.getElementById('schema-input').value;
+        if (!input.trim()) { alert('항목을 입력해주세요.'); return; }
+        
+        tempSchema = input.split(',').map(s => s.trim()).filter(s => s !== '');
+        if (tempSchema.length < 2) { alert('최소 2개 이상의 항목이 필요합니다.'); return; }
+
+        tempWords = [];
+        renderInputForm();
+        renderPreviewTable();
+        showPage('page-create-input');
+    }
+
+    // --- 3. 만들기 (입력) 로직 ---
+    function renderInputForm() {
+        const area = document.getElementById('input-area');
+        area.innerHTML = '';
+        
+        let html = '<table style="margin-bottom:0;">';
+        html += '<thead><tr>';
+        tempSchema.forEach(key => html += `<th>${key}</th>`);
+        html += '</tr></thead><tbody><tr>';
+        
+        tempSchema.forEach(key => {
+            html += `<td><input type="text" class="word-input" data-key="${key}" placeholder="${key}"></td>`;
+        });
+        html += '</tr></tbody></table>';
+        area.innerHTML = html;
+        
+        setTimeout(() => document.querySelector('.word-input').focus(), 100);
+    }
+
+    function addCurrentWord() {
+        const inputs = document.querySelectorAll('.word-input');
+        let newWord = {};
+        let isEmpty = false;
+
+        inputs.forEach(input => {
+            if(!input.value.trim()) isEmpty = true;
+            newWord[input.dataset.key] = input.value.trim();
+        });
+
+        if (isEmpty) {
+            if(!confirm('빈칸이 있습니다. 그래도 추가할까요?')) return;
+        }
+
+        tempWords.push(newWord);
+        updatePreviewTable();
+        
+        inputs.forEach(input => input.value = '');
+        inputs[0].focus();
+    }
+
+    function updatePreviewTable() {
+        document.getElementById('current-count').innerText = tempWords.length;
+        const tbody = document.getElementById('preview-body');
+        
+        const lastWord = tempWords[tempWords.length - 1];
+        if (!lastWord) return;
+
+        const tr = document.createElement('tr');
+        tempSchema.forEach(key => {
+            const td = document.createElement('td');
+            td.innerText = lastWord[key];
+            tr.appendChild(td);
+        });
+        tbody.prepend(tr); 
+    }
+
+    function renderPreviewTable() {
+        const thead = document.getElementById('preview-head');
+        const tbody = document.getElementById('preview-body');
+        thead.innerHTML = '';
+        tbody.innerHTML = '';
+        
+        tempSchema.forEach(key => {
+            const th = document.createElement('th');
+            th.innerText = key;
+            thead.appendChild(th);
+        });
+        document.getElementById('current-count').innerText = 0;
+    }
+
+    function finishSetCreation() {
+        if (tempWords.length === 0) { alert('최소 1개의 단어를 입력해야 합니다.'); return; }
+        
+        const setName = prompt('단어장 이름을 입력하세요 (예: 토익 1일차)');
+        if (!setName) return;
+
+        const newSet = {
+            title: setName,
+            schema: tempSchema,
+            words: tempWords,
+            createdAt: new Date().toISOString()
+        };
+
+        wordSets.push(newSet);
+        saveData();
+        
+        document.getElementById('schema-input').value = '';
+        alert('저장되었습니다!');
+        showPage('page-dashboard');
+    }
+
+    function saveData() {
+        localStorage.setItem('myWordSets', JSON.stringify(wordSets));
+    }
+
+    // --- 4 & 5. 시험 로직 ---
+    function setupTest(index) {
+        currentTestSet = wordSets[index];
+        document.getElementById('test-set-title').innerText = currentTestSet.title;
+        
+        const select = document.getElementById('question-variable-select');
+        select.innerHTML = '';
+        currentTestSet.schema.forEach(key => {
+            const option = document.createElement('option');
+            option.value = key;
+            option.innerText = key;
+            select.appendChild(option);
+        });
+
+        showPage('page-test-setup');
+    }
+
+    function startTest() {
+        testQuestionKey = document.getElementById('question-variable-select').value;
+        currentTestSet.shuffledWords = [...currentTestSet.words].sort(() => Math.random() - 0.5);
+        
+        currentQuestionIndex = 0;
+        correctCount = 0;
+        
+        document.getElementById('test-total').innerText = currentTestSet.shuffledWords.length;
+        showPage('page-test-run');
+        renderQuestion();
+    }
+
+    function renderQuestion() {
+        const wordData = currentTestSet.shuffledWords[currentQuestionIndex];
+        
+        document.getElementById('test-progress').innerText = currentQuestionIndex + 1;
+        document.getElementById('question-label').innerText = testQuestionKey;
+        document.getElementById('question-content').innerText = wordData[testQuestionKey];
+        
+        const answerArea = document.getElementById('answer-inputs');
+        answerArea.innerHTML = '';
+        
+        currentTestSet.schema.forEach(key => {
+            if (key !== testQuestionKey) {
+                const wrapper = document.createElement('div');
+                wrapper.style.marginBottom = "15px";
+                wrapper.innerHTML = `
+                    <label style="display:block; margin-bottom:5px; font-weight:bold;">${key}</label>
+                    <input type="text" class="test-answer-input" data-key="${key}" placeholder="답 입력" autocomplete="off">
+                    <div class="correct-answer-display" style="display:none; margin-top:5px; padding:8px; background:#e8f0fe; border-radius:4px; color:#1a73e8;">
+                        정답: <strong>${wordData[key]}</strong>
+                    </div>
+                `;
+                answerArea.appendChild(wrapper);
+            }
+        });
+
+        document.getElementById('feedback-msg').style.display = 'none';
+        document.getElementById('btn-check').style.display = 'inline-block';
+        document.getElementById('btn-next-q').style.display = 'none';
+        document.getElementById('btn-finish-test').style.display = 'none';
+        
+        setTimeout(() => {
+            const firstInput = document.querySelector('.test-answer-input');
+            if(firstInput) firstInput.focus();
+        }, 100);
+    }
+
+    function checkAnswer() {
+        const currentWord = currentTestSet.shuffledWords[currentQuestionIndex];
+        const inputs = document.querySelectorAll('.test-answer-input');
+        let allCorrect = true;
+
+        inputs.forEach(input => {
+            const key = input.dataset.key;
+            const userAnswer = input.value.trim().toLowerCase(); 
+            const realAnswer = currentWord[key].toLowerCase();
+            
+            if (userAnswer !== realAnswer) {
+                allCorrect = false;
+                input.style.borderColor = "red";
+                input.style.backgroundColor = "#fff5f5";
+            } else {
+                input.style.borderColor = "green";
+                input.style.backgroundColor = "#f0fff4";
+            }
+            
+            input.nextElementSibling.style.display = 'block';
+            input.disabled = true;
+        });
+
+        const feedback = document.getElementById('feedback-msg');
+        feedback.style.display = 'block';
+        
+        if (allCorrect) {
+            feedback.innerText = "🎉 정답입니다!";
+            feedback.className = "answer-feedback correct";
+            correctCount++;
+            document.getElementById('score-display').innerText = `정답: ${correctCount}`;
+        } else {
+            feedback.innerText = "😅 오답이 있습니다. 정답을 확인하세요.";
+            feedback.className = "answer-feedback wrong";
+        }
+
+        document.getElementById('btn-check').style.display = 'none';
+        
+        if (currentQuestionIndex < currentTestSet.shuffledWords.length - 1) {
+            document.getElementById('btn-next-q').style.display = 'inline-block';
+            document.getElementById('btn-next-q').focus(); 
+        } else {
+            document.getElementById('btn-finish-test').style.display = 'inline-block';
+        }
+    }
+
+    function nextQuestion() {
+        currentQuestionIndex++;
+        renderQuestion();
+    }
+
+
+    // --- 초기 로딩 및 Default.txt 처리 (신규 통합) ---
+
+    async function loadDefaultData() {
+        console.log("localStorage가 비어있습니다. Default.txt에서 데이터를 불러옵니다.");
+        try {
+            // 'Default.txt' 파일을 비동기로 불러옵니다. (동일 폴더 경로 가정)
+            const response = await fetch('Default.txt');
+            
+            if (!response.ok) {
+                // 파일을 찾지 못했거나 접근 오류 시 (로컬 서버 미사용 시 흔함)
+                throw new Error(`파일 불러오기 실패: HTTP 상태 ${response.status} - Default.txt를 찾거나 접근할 수 없습니다.`);
+            }
+
+            const dataText = await response.text();
+            const defaultData = JSON.parse(dataText);
+
+            if (Array.isArray(defaultData) && defaultData.length > 0) {
+                wordSets = wordSets.concat(defaultData);
+                saveData();
+                console.log(`Default.txt에서 ${defaultData.length}개의 단어 세트가 추가되었습니다.`);
+            } else {
+                console.warn("Default.txt 파일에 유효한 단어 세트 데이터가 없습니다.");
+            }
+
+        } catch (error) {
+            console.error("기본 파일(Default.txt) 로드 및 파싱 중 오류 발생:", error);
+            alert("Default.txt 파일을 로드하는 데 문제가 발생했습니다. 로컬 서버 환경에서 실행하거나 파일 형식을 확인해주세요.");
+        }
+    }
+
+    async function checkInitialLoad() {
+        // wordSets이 비어 있고, localStorage에 데이터가 없으면 기본 데이터를 로드합니다.
+        if (wordSets.length === 0) {
+            const storedData = localStorage.getItem('myWordSets');
+            if (!storedData || JSON.parse(storedData).length === 0) {
+                await loadDefaultData();
+            }
+        }
+        
+        // 기본 로드 후 Dashboard 렌더링
+        renderDashboard();
+    }
+
+    // 초기 실행
+    checkInitialLoad();
+</script>
+
+</body>
+</html>
